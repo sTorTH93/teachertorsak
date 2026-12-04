@@ -74,10 +74,14 @@ export default function GradebookReportView({ classroom }: GradebookReportViewPr
 
   // Export to CSV with UTF-8 BOM for Excel Thai language support
   const handleExportCSV = () => {
+    const csvText = (value: string) => {
+      const safe = /^[\s\uFEFF]*[=+@-]/.test(value) || /^[\t\r\n]/.test(value) ? "'" + value : value;
+      return '"' + safe.replaceAll('"', '""') + '"';
+    };
     const headers = [
       'เลขที่',
       'ชื่อ-สกุล',
-      ...classroom.assignments.map((a) => `"${a.title} (${a.maxScore} คะแนน)"`),
+      ...classroom.assignments.map((a) => csvText(`${a.title} (${a.maxScore} คะแนน)`)),
       `"คะแนนรวม (${totalMaxScore})"`,
       'ร้อยละ (%)',
       'ส่งตรงเวลา (งาน)',
@@ -93,7 +97,7 @@ export default function GradebookReportView({ classroom }: GradebookReportViewPr
 
       return [
         r.student.studentNumber,
-        `"${r.student.name}"`,
+        csvText(r.student.name),
         ...scores,
         r.earnedScore,
         `${r.percentage}%`,

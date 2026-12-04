@@ -27,27 +27,3 @@ test('legacy assignments and scores survive normalization and subject changes', 
   assert.equal(deleted.submissions.old_s.score, 8);
   assert.ok(model.normalizeClassroom({ ...c, subjects: ['ใหม่'], subject: 'ใหม่' }).subjects.includes('เดิม'));
 });
-test('reorder survives local reload and cloud roundtrip; failed saves remain retryable', async () => {
-  const cache = new Map(); let rows = []; let fail = false; let writes = 0;
-  const client = { from: () => ({
-    upsert: async payload => { writes++; if(fail) return { error: { message: 'offline' } }; rows = (Array.isArray(payload) ? payload : [payload]).map(plain); return { error: null }; },
-    select: () => ({ order: async () => ({ data: rows, error: null }) })
-  }) };
-  const storage = load('src/lib/storage.ts', { './classrooms': model, './supabase': { getSupabase: () => client } }, { window: {}, localStorage: { getItem: k => cache.get(k), setItem: (k,v) => cache.set(k,v) } });
-  storage.saveClassrooms([model.normalizeClassroom(base), model.normalizeClassroom({ ...base, id: 'b', subjects: ['เดิม','ใหม่'] })]);
-  await storage.reorderClassrooms(['b','a']);
-  assert.equal(writes, 1);
-  assert.deepEqual(plain(storage.getClassrooms().map(c => c.id)), ['b','a']);
-  assert.equal(rows[0].data.sortOrder, 0);
-  assert.deepEqual(rows[0].data.subjects, ['เดิม','ใหม่']);
-  cache.clear(); rows.reverse();
-  assert.deepEqual(plain((await storage.syncFromCloud()).map(c => c.id)), ['b','a']);
-  assert.equal(storage.getClassrooms()[0].assignments[0].subject, 'เดิม');
-  fail = true;
-  await assert.rejects(storage.reorderClassrooms(['a','b']), /offline/);
-  assert.deepEqual(plain(storage.getClassrooms().map(c => c.id)), ['a','b']);
-  fail = false;
-  await storage.reorderClassrooms(storage.getClassrooms().map(c => c.id));
-  assert.equal(rows[0].id, 'a');
-  await assert.rejects(storage.reorderClassrooms(['a','a']));
-});

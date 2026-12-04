@@ -1,36 +1,7 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# ClassCheck
 
-## Getting Started
+Teacher-only web app. No student data is included in this repository.
 
-First, run the development server:
+Set server-only `CLASSCHECK_SUPABASE_URL` (exact URL of the new ClassCheck project), `CLASSCHECK_SUPABASE_KEY` (the publishable key, NOT a secret or service role) and `CLASSCHECK_TEACHER_EMAIL` on the appropriate deployment. Never prefix them with NEXT_PUBLIC. Use only the dedicated ClassCheck Supabase project. New Supabase Auth sign-ups must be disabled; provision the one confirmed teacher account separately. The database scripts are intended only for the new ClassCheck environment. Expose only `classcheck_api` via the Data API; neither `classcheck_live` nor `classcheck_recovery` belongs in exposed schemas.
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
-
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
-
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
-
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
-
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Run `npm test` and `npm run build`. `tests/db-isolation.mjs` runs the migrations in a local PGlite database with synthetic fixtures. It tests signed-out denial, room ownership, revocation, conflict detection, and the recovered score mapping. Set CLASSCHECK_PGLITE to the local package entry point or provide the package locally to execute the test. Do not activate the production domain until an authorized teacher can sign in and unauthenticated callers receive no student information.

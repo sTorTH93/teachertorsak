@@ -5,6 +5,7 @@ export interface Student {
   studentNumber: number;
   name: string;
   nickname?: string;
+  recoveredSummary?: { submitted: number; late: number; notSubmitted: number };
 }
 
 export interface Assignment {
@@ -13,7 +14,7 @@ export interface Assignment {
   title: string;
   description?: string;
   maxScore: number;
-  deadline: string; // ISO string
+  deadline: string | null; // Unknown deadlines are preserved as null.
   createdAt: string;
   subject?: string; // which subject this assignment belongs to
 }
@@ -35,8 +36,8 @@ export interface Classroom {
   subject: string; // legacy single subject (kept for backward compat)
   subjects: string[]; // multiple subjects e.g. ["วิทยาการคำนวณ", "คอมพิวเตอร์", "การออกแบบ"]
   teacherName: string;
-  teacherPin: string; // PIN for teacher (edit/delete)
-  repPin: string; // PIN for class rep (check only)
+
+
   students: Student[];
   assignments: Assignment[];
   submissions: Record<string, Submission>; // key is `${assignmentId}_${studentId}`

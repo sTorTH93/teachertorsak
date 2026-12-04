@@ -3,6 +3,7 @@ import './globals.css';
 
 export const metadata: Metadata = {
   title: 'ClassCheck — ระบบเช็คงานนักเรียนในชั่วโมงเรียน',
+  robots: { index: false, follow: false },
   description: 'ระบบเช็คการส่งงานของนักเรียนในคาบเรียน บันทึกคะแนน ตรวจจับส่งช้า พร้อมรายงานผลและ Export Excel',
 };
 

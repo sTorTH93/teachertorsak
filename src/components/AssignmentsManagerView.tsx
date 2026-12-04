@@ -104,7 +104,7 @@ export default function AssignmentsManagerView({
           const total = classroom.students.length;
           const percentage = total > 0 ? Math.round((submittedCount / total) * 100) : 0;
 
-          const isExpired = new Date().getTime() > new Date(assignment.deadline).getTime();
+          const isExpired = assignment.deadline !== null && new Date().getTime() > new Date(assignment.deadline).getTime();
 
           return (
             <div
@@ -150,7 +150,7 @@ export default function AssignmentsManagerView({
                 >
                   <Clock className="w-3.5 h-3.5" />
                   {isExpired ? 'หมดเขตแล้ว' : 'ส่งได้ถึง'}:{' '}
-                  {new Date(assignment.deadline).toLocaleDateString('th-TH', {
+                  {!assignment.deadline ? 'ไม่ทราบกำหนดส่ง' : new Date(assignment.deadline).toLocaleDateString('th-TH', {
                     day: 'numeric',
                     month: 'short',
                     hour: '2-digit',
