@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
 import type { FormEvent } from 'react';
 import { BookOpen, LogOut, Plus } from 'lucide-react';
 import AssignmentCheckerView from '@/components/AssignmentCheckerView';
@@ -119,6 +120,7 @@ export default function Home() {
       <label className="block font-medium">อีเมล<input type="email" autoComplete="username" required className={field} value={email} onChange={e=>setEmail(e.target.value)}/></label>
       <label className="block font-medium">รหัสผ่าน<input type="password" autoComplete="current-password" maxLength={256} required className={field} value={password} onChange={e=>setPassword(e.target.value)}/></label>
       <button className={primary+' w-full'} disabled={busy}>{busy?'กำลังเข้าสู่ระบบ…':'เข้าสู่ระบบ'}</button>
+      <Link className="block text-center font-medium text-blue-700 underline dark:text-blue-300" href="/representative">เข้าสู่ระบบสำหรับตัวแทนห้อง</Link>
     </form>) : editing ? (
     <form key={editing} onSubmit={editRoom} className="max-w-lg space-y-4 rounded-xl border p-5">
       <h1 className="text-xl font-bold">{editing==='new'?'สร้างห้องเรียน':'แก้ไขข้อมูลห้องเรียน'}</h1>

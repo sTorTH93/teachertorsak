@@ -7,12 +7,19 @@ const ts=require('typescript');
 const next=require('next/server');
 function harness() {
  const env={CLASSCHECK_TEACHER_EMAIL:'teacher@example.invalid',CLASSCHECK_SUPABASE_URL:'https://abcdefghijklmnopqrst.supabase.co',CLASSCHECK_SUPABASE_KEY:'sb_publishable_synthetic'};
- let calls=[], valid=true, active=true, rev=3;
+ let calls=[], valid=true, active=true, repActive=true, rev=3;
  async function mock(url,req) {
    const parsed=new URL(url);calls.push(parsed.pathname);
    const jwt=req.headers.Authorization;
-   if(parsed.pathname==='/auth/v1/token') return Response.json({access_token:'synthetic',expires_in:3600,user:{email_confirmed_at:'2026-01-01'}});
+   if(parsed.pathname==='/auth/v1/token') return Response.json({access_token:JSON.parse(req.body).email==='rep_1@rep.teachertorsak.vercel.app'?'rep-token':'synthetic',expires_in:3600,user:{email_confirmed_at:'2026-01-01'}});
    const f=parsed.pathname.split('/').at(-1);
+   if(f.startsWith('rep_')){
+     if(jwt!=='Bearer rep-token'||!valid)return Response.json({}, {status:401});
+     if(f==='rep_rooms')return Response.json(repActive?[{id:'room',name:'Test room'}]:[]);
+     if(f==='rep_room')return Response.json(repActive&&JSON.parse(req.body).p_room==='room'?{id:'room',name:'Test room',revision:rev,students:[{id:'s-1',number:1}],assignments:[{id:'a-1',title:'test'}],statuses:{}}:null);
+     if(f==='rep_set_status')return repActive&&JSON.parse(req.body).p_room==='room'?Response.json(JSON.parse(req.body).p_revision===rev?++rev:null):Response.json({}, {status:403});
+   }
+   if(f==='has_teacher_access'&&jwt==='Bearer rep-token')return Response.json(false);
    if(jwt!=='Bearer synthetic'||!valid)return Response.json({}, {status:401});
    if(f==='has_teacher_access')return Response.json(active);
    if(f==='list_rooms')return Response.json([{id:'room',name:'test',subject:'test'}]);
@@ -25,13 +32,14 @@ function harness() {
    const exports={};vm.runInNewContext(js,{exports,require:id=>{if(!(id in modules))throw Error(id);return modules[id]},URL,AbortSignal,Response,TextDecoder,fetch:mock,process:{env}});return exports;
  }
  modules['@/lib/secure-server']=load('src/lib/secure-server.ts');
- return {env,calls,invalid(){valid=false},revoke(){active=false},session:load('src/app/api/classcheck/session/route.ts'),rooms:load('src/app/api/classcheck/rooms/route.ts')};
+ modules['@/lib/representative-server']=load('src/lib/representative-server.ts');
+ return {env,calls,repSession:load('src/app/api/classcheck/representative/session/route.ts'),repRooms:load('src/app/api/classcheck/representative/rooms/route.ts'),revokeRep(){repActive=false},invalid(){valid=false},revoke(){active=false},session:load('src/app/api/classcheck/session/route.ts'),rooms:load('src/app/api/classcheck/rooms/route.ts')};
 }
 const origin='https://classcheck.example.invalid';
 function request(path,{method='GET',body,cookie=false,from=origin}={}) {
  const headers={origin:from};
  if(body!==undefined)headers['Content-Type']='application/json';
- if(cookie)headers.Cookie='__Host-classcheck_session=synthetic';
+ if(cookie)headers.Cookie=typeof cookie==='string'?cookie:'__Host-classcheck_session=synthetic';
  return new next.NextRequest(origin+path,{method,headers,...(body!==undefined?{body:JSON.stringify(body)}:{})});
 }
 test('anonymous, cross-origin, unrelated and revoked accounts never receive room data',async()=>{
@@ -60,5 +68,29 @@ test('teacher has an httpOnly session, private read, conflict-safe write and log
  let save=()=>s.rooms.PUT(request('/api/classcheck/rooms',{method:'PUT',cookie:true,body:{revision:3,data}}));
  assert.equal((await save()).status,200);assert.equal((await save()).status,409);
  const logout=await s.session.DELETE(request('/api/classcheck/session',{method:'DELETE',cookie:true}));
+ assert.match(logout.headers.get('set-cookie'),/Max-Age=0/);
+});
+test('representatives use a different session and can only update room status',async()=>{
+ const s=harness(), base='/api/classcheck/representative';
+ let login=await s.repSession.POST(request(base+'/session',{method:'POST',body:{username:'teacher@example.invalid',password:'test'}}));
+ assert.equal(login.status,401);assert.equal(s.calls.length,0);
+ login=await s.repSession.POST(request(base+'/session',{method:'POST',body:{username:' REP_1 ',password:'test'}}));
+ assert.equal(login.status,200);assert.match(login.headers.get('set-cookie'),/__Host-classcheck_representative=rep-token.*HttpOnly.*Secure|__Host-classcheck_representative=rep-token.*Secure.*HttpOnly/i);
+ const cookie='__Host-classcheck_representative=rep-token';
+ assert.equal((await s.rooms.GET(request('/api/classcheck/rooms',{cookie}))).status,401);
+ assert.equal((await s.rooms.GET(request('/api/classcheck/rooms',{cookie:'__Host-classcheck_session=rep-token'}))).status,403);
+ assert.equal((await s.repRooms.GET(request(base+'/rooms',{cookie:true}))).status,401);
+ assert.equal((await s.repRooms.GET(request(base+'/rooms?room=other',{cookie}))).status,403);
+ assert.deepEqual(await (await s.repRooms.GET(request(base+'/rooms?room=room',{cookie}))).json(),{id:'room',name:'Test room',revision:3,students:[{id:'s-1',number:1}],assignments:[{id:'a-1',title:'test'}],statuses:{}});
+ const body={room:'room',assignment:'a-1',student:'s-1',status:'SUBMITTED',revision:3};
+ let save=(changes={},from=origin)=>s.repRooms.PATCH(request(base+'/rooms',{cookie,from,method:'PATCH',body:{...body,...changes}}));
+ assert.equal((await save({score:100})).status,400);
+ assert.equal((await save({},'https://external.invalid')).status,403);
+ assert.equal((await save({room:'other'})).status,403);
+ assert.equal((await save()).status,200);
+ assert.equal((await save()).status,409);
+ s.revokeRep();
+ assert.equal((await save({revision:4})).status,403);
+ const logout=await s.repSession.DELETE(request(base+'/session',{method:'DELETE',cookie}));
  assert.match(logout.headers.get('set-cookie'),/Max-Age=0/);
 });

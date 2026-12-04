@@ -1,7 +1,15 @@
 # ClassCheck
 
-Teacher-only web app. No student data is included in this repository.
+Teacher web app with optional restricted access for designated room representatives. No student data is included in this repository.
 
 Set server-only `CLASSCHECK_SUPABASE_URL` (exact URL of the new ClassCheck project), `CLASSCHECK_SUPABASE_KEY` (the publishable key, NOT a secret or service role) and `CLASSCHECK_TEACHER_EMAIL` on the appropriate deployment. Never prefix them with NEXT_PUBLIC. Use only the dedicated ClassCheck Supabase project. New Supabase Auth sign-ups must be disabled; provision the one confirmed teacher account separately. The database scripts are intended only for the new ClassCheck environment. Expose only `classcheck_api` via the Data API; neither `classcheck_live` nor `classcheck_recovery` belongs in exposed schemas.
 
 Run `npm test` and `npm run build`. `tests/db-isolation.mjs` runs the migrations in a local PGlite database with synthetic fixtures. It tests signed-out denial, room ownership, revocation, conflict detection, and the recovered score mapping. Set CLASSCHECK_PGLITE to the local package entry point or provide the package locally to execute the test. Do not activate the production domain until an authorized teacher can sign in and unauthenticated callers receive no student information.
+
+## Room representatives
+
+Teacher sign-in remains unchanged. The separate `/representative` form accepts a per-person username and password, not an email. Start with representative access disabled for everyone. Test `db/03-representatives.sql` only in an isolated database with synthetic records before installing it in the dedicated ClassCheck project. Keep Auth sign-ups off and expose only `classcheck_api`.
+
+Provision only teacher-selected representatives. In Supabase Auth, an administrator creates a confirmed account with `<username>@rep.teachertorsak.vercel.app` as an internal sign-in identifier and sets a unique password privately. The alias is not a deliverable mailbox; do not send invitations or reset mail to it. Usernames are 3–32 lowercase Latin letters, digits, underscores or hyphens and must start with a letter or digit. Give the credentials individually through the school's approved channel, never in the repo or shared chat. Then use the administrator-only `classcheck_live.grant_rep_room(p_username,p_room)` with the chosen username and each exact, explicitly assigned room ID. This operation checks the confirmed Auth account and does not reactivate a disabled representative. Do not enable an entire class by default. Revoke all access immediately by setting the representative `active=false`, or remove a specific room membership.
+
+The representative page returns only assigned room labels, assignment titles/subjects, student numbers and submission status; it does not return names, gradebook/exports, scores or teacher data. Status updates use an optimistic revision check and update just the status and attribution; they cannot create a score or alter any score already recorded. Each actual change is logged with the actor, time, and old/new status in a private table. Teachers continue setting scores in the teacher view.
