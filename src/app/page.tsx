@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import type { FormEvent } from 'react';
 import { BookOpen, LogOut, Plus } from 'lucide-react';
 import AssignmentCheckerView from '@/components/AssignmentCheckerView';
@@ -19,6 +20,7 @@ const field='w-full rounded-xl border border-zinc-300 bg-white p-3 dark:border-z
 const settings={cache:'no-store',credentials:'same-origin'} as const;
 
 export default function Home() {
+ const router=useRouter();
  const [rooms,setRooms]=useState<RoomCard[]|null>(null);
  const [room,setRoom]=useState<Room|null>(null);
  const [signedIn,setSignedIn]=useState(false);
@@ -60,9 +62,11 @@ export default function Home() {
  async function login(e:FormEvent){
    e.preventDefault();if(!start())return;
    try{
-     await response(await fetch('/api/classcheck/session',{...settings,method:'POST',
-       headers:{'Content-Type':'application/json'},body:JSON.stringify({email,password})}));
-     await loadRooms();setSignedIn(true);
+     const identifier=email.trim(), teacher=identifier.includes('@');
+     await response(await fetch(teacher?'/api/classcheck/session':'/api/classcheck/representative/session',{...settings,method:'POST',
+       headers:{'Content-Type':'application/json'},body:JSON.stringify(teacher?{email:identifier,password}:{username:identifier,password})}));
+     if(teacher){await loadRooms();setSignedIn(true);}
+     else router.push('/representative');
    }catch(e){showError(e);}
    finally{setPassword('');end();}
  }
@@ -116,11 +120,11 @@ export default function Home() {
     {saved && <p role="status" className="rounded-xl bg-green-50 p-3 text-green-900">{saved}</p>}
     {!ready ? <p role="status">กำลังโหลด…</p> : !signedIn ? (
     <form className="mx-auto max-w-md space-y-4 rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm dark:border-zinc-700 dark:bg-zinc-900" onSubmit={login}>
-      <h1 className="text-2xl font-bold">เข้าสู่ระบบสำหรับครู</h1><p>ใช้บัญชีครูที่ได้รับสิทธิ์เท่านั้น</p>
-      <label className="block font-medium">อีเมล<input type="email" autoComplete="username" required className={field} value={email} onChange={e=>setEmail(e.target.value)}/></label>
+      <h1 className="text-2xl font-bold">เข้าสู่ระบบ ClassCheck</h1><p>ครูใช้อีเมลโรงเรียน ตัวแทนห้องใช้ชื่อผู้ใช้ที่ครูให้</p>
+      <label className="block font-medium">อีเมลครูหรือชื่อผู้ใช้<input type="text" autoCapitalize="none" spellCheck={false} autoComplete="username" maxLength={254} required className={field} value={email} onChange={e=>setEmail(e.target.value)}/></label>
       <label className="block font-medium">รหัสผ่าน<input type="password" autoComplete="current-password" maxLength={256} required className={field} value={password} onChange={e=>setPassword(e.target.value)}/></label>
       <button className={primary+' w-full'} disabled={busy}>{busy?'กำลังเข้าสู่ระบบ…':'เข้าสู่ระบบ'}</button>
-      <Link className="block text-center font-medium text-blue-700 underline dark:text-blue-300" href="/representative">เข้าสู่ระบบสำหรับตัวแทนห้อง</Link>
+      <Link className="block text-center font-medium text-blue-700 underline dark:text-blue-300" href="/representative">ไปหน้าตัวแทนห้อง</Link>
     </form>) : editing ? (
     <form key={editing} onSubmit={editRoom} className="max-w-lg space-y-4 rounded-xl border p-5">
       <h1 className="text-xl font-bold">{editing==='new'?'สร้างห้องเรียน':'แก้ไขข้อมูลห้องเรียน'}</h1>

@@ -6,7 +6,12 @@ import type {SubmissionStatus} from '@/types';
 
 type Card={id:string;name:string};
 type Room=Card & {revision:number;assignments:{id:string;title:string;subject?:string}[];students:{id:string;number:number}[];statuses:Record<string,SubmissionStatus>};
-const statuses = {PENDING:'ยังไม่ตรวจ',SUBMITTED:'ส่งแล้ว',LATE:'ส่งช้า',NOT_SUBMITTED:'ยังไม่ส่ง'} as const;
+const statuses = {PENDING:'ยังไม่ตรวจ',SUBMITTED:'ส่งแล้ว',LATE:'ส่งช้า',NOT_SUBMITTED:'ไม่ส่ง'} as const;
+const actions: {value: SubmissionStatus; label:string; selected:string}[]=[
+ {value:'SUBMITTED',label:'ส่ง',selected:'bg-green-100 border-green-500 text-green-950'},
+ {value:'LATE',label:'ส่งช้า',selected:'bg-amber-100 border-amber-500 text-amber-950'},
+ {value:'NOT_SUBMITTED',label:'ไม่ส่ง',selected:'bg-rose-100 border-rose-500 text-rose-950'},
+];
 const path='/api/classcheck/representative';
 const primary='rounded-lg bg-blue-700 px-4 py-2 font-semibold text-white disabled:opacity-60';
 const control='rounded-lg border border-zinc-300 bg-white px-3 py-2 text-zinc-950 disabled:opacity-60';
@@ -20,8 +25,7 @@ export default function Representative(){
  const [rooms,setRooms]=useState<Card[]|null>(null);
  const [room,setRoom]=useState<Room|null>(null);
  const [assignment,setAssignment]=useState('');
- const [selected,setSelected]=useState('');
- const [nextStatus,setNextStatus]=useState<SubmissionStatus>('PENDING');
+ const [numberQuery,setNumberQuery]=useState('');
  const [busy,setBusy]=useState(false);
  const [ready,setReady]=useState(false);
  const [error,setError]=useState('');
@@ -55,18 +59,21 @@ export default function Representative(){
   void act(async()=>{
    const r=await request<Room>('/rooms?room='+encodeURIComponent(id));setRoom(r);
    setAssignment(keep&&r.assignments.some(a=>a.id===assignment)?assignment:r.assignments[0]?.id||'');
-   setSelected('');
+   if(!keep)setNumberQuery('');
   });
  }
- function save(e:FormEvent<HTMLFormElement>){
-  e.preventDefault();
-  if(!room||!assignment||!selected)return;
+ function save(student:{id:string;number:number},nextStatus:SubmissionStatus){
+  if(!room||!assignment)return;
+  const slot=assignment+'_'+student.id;
+  if((room.statuses[slot]||'PENDING')===nextStatus)return;
   void act(async()=>{
-    const r=await request<{revision:number}>('/rooms','PATCH',{room:room.id,assignment,student:selected,status:nextStatus,revision:room.revision});
-    setRoom({...room,revision:r.revision,statuses:{...room.statuses,[assignment+'_'+selected]:nextStatus}});
-    setNotice('บันทึกสถานะแล้ว ไม่ได้เปลี่ยนคะแนน');
+    const r=await request<{revision:number}>('/rooms','PATCH',{room:room.id,assignment,student:student.id,status:nextStatus,revision:room.revision});
+    setRoom({...room,revision:r.revision,statuses:{...room.statuses,[slot]:nextStatus}});
+    setNotice('บันทึกเลขที่ '+student.number+' แล้ว: '+statuses[nextStatus]);
   });
  }
+ const query=numberQuery.trim().replace(/[๐-๙]/g, d=>String(d.charCodeAt(0)-0xe50));
+ const visibleStudents=[...(room?.students||[])].sort((a,b)=>a.number-b.number).filter(s=>!query||String(s.number).includes(query));
  return <main className="mx-auto max-w-3xl space-y-5 px-4 py-8 text-zinc-900 dark:text-zinc-100">
    <header className="flex flex-wrap items-center justify-between gap-3"><h1 className="text-2xl font-bold">ClassCheck สำหรับตัวแทนห้อง</h1>
     {rooms?<button type="button" className={control} disabled={busy} onClick={()=>void act(async()=>{await request('/session','DELETE');setRooms(null);setRoom(null);})}>ออกจากระบบ</button>:
@@ -86,16 +93,31 @@ export default function Representative(){
       <h2 className="text-xl font-semibold">ห้อง {room.name}</h2>
       <p>ตัวแทนบันทึกสถานะส่งงานได้เท่านั้น คะแนนเป็นสิทธิ์ครู</p>
       {room.assignments.length===0?<p>ยังไม่มีงานในห้องนี้</p>:<>
-       <label className="grid max-w-lg gap-1">เลือกงาน<select className={control} value={assignment} disabled={busy} onChange={e=>{setAssignment(e.target.value);setSelected('');setNotice('');}}>{room.assignments.map(a=><option key={a.id} value={a.id}>{a.subject?a.subject+' · ':''}{a.title}</option>)}</select></label>
+       <label className="grid max-w-lg gap-1">เลือกงาน<select className={control} value={assignment} disabled={busy} onChange={e=>{setAssignment(e.target.value);setNotice('');}}>{room.assignments.map(a=><option key={a.id} value={a.id}>{a.subject?a.subject+' · ':''}{a.title}</option>)}</select></label>
        {room.students.length===0?<p>ยังไม่มีเลขที่นักเรียนในห้องนี้</p>:<>
-        <form onSubmit={save} className="flex flex-wrap items-end gap-3 rounded-lg border p-3">
-         <label className="grid gap-1">เลขที่นักเรียน<select required className={control} value={selected} disabled={busy} onChange={e=>{setSelected(e.target.value);setNextStatus(room.statuses[assignment+'_'+e.target.value]||'PENDING');setNotice('');}}>
-          <option value="">เลือกเลขที่</option>{[...room.students].sort((a,b)=>a.number-b.number).map(s=><option key={s.id} value={s.id}>{s.number}</option>)}</select></label>
-         <label className="grid gap-1">สถานะ<select className={control} disabled={busy||!selected} value={nextStatus} onChange={e=>setNextStatus(e.target.value as SubmissionStatus)}>{Object.entries(statuses).map(([value,label])=><option key={value} value={value}>{label}</option>)}</select></label>
-         <button className={primary} disabled={busy||!selected}>บันทึกสถานะ</button>
-        </form>
-        <table className="w-full text-left"><thead><tr><th scope="col">เลขที่</th><th scope="col">สถานะล่าสุด</th></tr></thead>
-        <tbody>{[...room.students].sort((a,b)=>a.number-b.number).map(s=><tr key={s.id} className="border-b"><td className="py-2">{s.number}</td><td>{statuses[room.statuses[assignment+'_'+s.id]||'PENDING']}</td></tr>)}</tbody></table>
+        <label className="flex max-w-xs flex-col gap-1">ค้นหาเลขที่
+         <input className={control} type="search" inputMode="numeric" maxLength={8} value={numberQuery} onChange={e=>setNumberQuery(e.target.value)}/>
+        </label>
+        <p className="text-sm">กดสถานะข้างเลขที่ ระบบจะบันทึกทันที</p>
+        {visibleStudents.length===0?<p>ไม่พบเลขที่ที่ค้นหา</p>:
+         <table className="w-full text-left" aria-busy={busy}>
+          <thead><tr><th scope="col" className="pr-1">เลขที่</th><th scope="col">สถานะล่าสุด</th><th scope="col" className="pl-2">เช็กงาน</th></tr></thead>
+          <tbody>{visibleStudents.map(s=>{
+           const status=room.statuses[assignment+'_'+s.id]||'PENDING';
+           return <tr key={s.id} className="border-b border-zinc-300 dark:border-zinc-700">
+            <th scope="row" className="py-2 pr-1">{s.number}</th>
+            <td className="pr-1 text-xs sm:text-sm">{statuses[status]}</td>
+            <td className="py-2 pl-2"><div className="flex flex-wrap gap-1">
+             {actions.map(a=><button type="button" key={a.value} aria-label={a.label+' เลขที่ '+s.number} aria-pressed={status===a.value} disabled={busy}
+              className={'min-h-9 rounded-md border px-2 text-sm font-semibold disabled:opacity-60 '+(status===a.value?a.selected:'bg-white text-zinc-950')}
+              onClick={()=>save(s,a.value)}>{a.label}</button>)}
+             {status!=='PENDING'&&<button type="button" aria-label={'คืนสถานะยังไม่ตรวจ เลขที่ '+s.number} disabled={busy}
+              className="min-h-9 rounded-md px-2 text-sm underline disabled:opacity-60"
+              onClick={()=>save(s,'PENDING')}>คืนสถานะ</button>}
+            </div></td>
+           </tr>;
+          })}</tbody>
+         </table>}
        </>}
       </>}
     </section>}
