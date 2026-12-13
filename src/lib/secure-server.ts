@@ -51,3 +51,19 @@ export async function readInput(req:NextRequest,limit:number):Promise<unknown> {
     return JSON.parse(value+decoder.decode());
   } finally { read.releaseLock(); }
 }
+
+// Use only for the confirmed representative create call, never for general data access.
+export async function createRepresentativeAuth(username:string,password:string) {
+  const secret=process.env.CLASSCHECK_REP_ADMIN_KEY;
+  if(!configured() || !secret || !/^sb_secret_[A-Za-z0-9_-]+$/.test(secret)
+     || !/^[a-z0-9][a-z0-9_-]{2,31}$/.test(username)) return 503;
+  try {
+    const result=await fetch(authOrigin()+'/auth/v1/admin/users',{
+      method:'POST',cache:'no-store',redirect:'error',signal:AbortSignal.timeout(10000),
+      headers:{'Content-Type':'application/json',apikey:secret},
+      body:JSON.stringify({email:username+'@rep.teachertorsak.vercel.app',password,email_confirm:true}),
+    });
+    await result.body?.cancel();
+    return result.status;
+  }catch{return 503;}
+}

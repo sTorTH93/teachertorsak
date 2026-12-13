@@ -28,13 +28,15 @@ export default function Home() {
  const [busy,setBusy]=useState(false);
  const [error,setError]=useState('');
  const [saved,setSaved]=useState('');
+ const [bindingRoom,setBindingRoom]=useState<string|null>(null);
+ const [bindMode,setBindMode]=useState<'bind'|'create'>('bind');
  const [editing,setEditing]=useState<'new'|'edit'|null>(null);
  const [tab,setTab]=useState<Tab>('check');
  const [subject,setSubject]=useState('');
  const [email,setEmail]=useState('');
  const [password,setPassword]=useState('');
  const busyRef=useRef(false);
- const reset=()=>{setRooms(null);setRoom(null);setEditing(null);setSignedIn(false);setSaved('');};
+ const reset=()=>{setRooms(null);setRoom(null);setEditing(null);setBindingRoom(null);setSignedIn(false);setSaved('');};
  function start(){if(busyRef.current)return false;busyRef.current=true;setBusy(true);setError('');setSaved('');return true;}
  function end(){busyRef.current=false;setBusy(false);}
  async function response(r:Response){
@@ -57,7 +59,7 @@ export default function Home() {
  },[]);
  async function loadRooms(){
    setRooms(await response(await fetch('/api/classcheck/rooms',settings)));
-   setRoom(null);setEditing(null);
+   setRoom(null);setEditing(null);setBindingRoom(null);
  }
  async function login(e:FormEvent){
    e.preventDefault();if(!start())return;
@@ -78,7 +80,7 @@ export default function Home() {
  }
  async function openRoom(id:string){
    if(!start())return;
-   try{setRoom(await response(await fetch('/api/classcheck/rooms?room='+encodeURIComponent(id),settings)));setSubject('');setTab('check');setEditing(null);}
+   try{setRoom(await response(await fetch('/api/classcheck/rooms?room='+encodeURIComponent(id),settings)));setSubject('');setTab('check');setEditing(null);setBindingRoom(null);}
    catch(e){showError(e);}
    finally{end();}
  }
@@ -91,6 +93,19 @@ export default function Home() {
      if(revision===-1){setTab('check');setSubject(data.subject);}
    }catch(e){showError(e);}
    finally{end();}
+ }
+ async function bindRepresentative(e:FormEvent<HTMLFormElement>,roomId:string,roomName:string){
+   e.preventDefault();if(!start())return;
+   const element=e.currentTarget, form=new FormData(element);
+   const password=form.get('password');
+   if(bindMode==='create' && password!==form.get('confirmPassword')){setError('รหัสผ่านที่กรอกสองครั้งไม่ตรงกัน');end();return;}
+   try{
+     const result=await response(await fetch('/api/classcheck/teacher/representative-room',{...settings,method:'POST',
+       headers:{'Content-Type':'application/json'},body:JSON.stringify({roomId,username:form.get('username'),action:bindMode,...(bindMode==='create'?{password}:{})})}));
+     setBindingRoom(null);
+     setSaved(result.already?`${result.username} ผูกกับห้อง ${roomName} อยู่แล้ว`:`ผูก ${result.username} กับห้อง ${roomName} แล้ว`);
+   }catch(e){showError(e);}
+   finally{for(const name of ['password','confirmPassword']){const input=element.elements.namedItem(name);if(input instanceof HTMLInputElement)input.value='';}end();}
  }
  function editRoom(e:FormEvent<HTMLFormElement>){
    e.preventDefault();
@@ -138,8 +153,20 @@ export default function Home() {
         <button className={button} disabled={busy} onClick={async()=>{if(!start())return;try{await loadRooms();}catch(e){showError(e);}finally{end();}}}>กลับไปเลือกห้อง</button>
         <button className={button} disabled={busy} onClick={()=>setEditing('edit')}>แก้ไขห้อง</button>
         <button className={button} disabled={busy} onClick={()=>openRoom(data.id)}>โหลดข้อมูลล่าสุด</button>
+        <button type="button" className={button} disabled={busy} aria-expanded={bindingRoom===data.id && bindMode==='bind'} aria-controls="bind-representative" onClick={()=>{setBindMode('bind');setBindingRoom(bindingRoom===data.id && bindMode==='bind'?null:data.id);}}>ผูกบัญชีตัวแทน</button>
+        <button type="button" className={button} disabled={busy} aria-expanded={bindingRoom===data.id && bindMode==='create'} aria-controls="bind-representative" onClick={()=>{setBindMode('create');setBindingRoom(bindingRoom===data.id && bindMode==='create'?null:data.id);}}>สร้างชื่อผู้ใช้ตัวแทน</button>
       </div>
       <h1 className="text-2xl font-bold">ห้อง {data.name}</h1>
+      {bindingRoom===data.id && <form key={data.id+bindMode} id="bind-representative" className="max-w-lg space-y-3 rounded-xl border bg-white p-4 dark:bg-zinc-900" onSubmit={e=>void bindRepresentative(e,data.id,data.name)}>
+        <h2 className="font-bold">{bindMode==='create'?'สร้างตัวแทนสำหรับห้อง':'ผูกตัวแทนกับห้อง'} {data.name}</h2>
+        <p className="text-sm">{bindMode==='create'?'สร้างชื่อผู้ใช้สั้น ๆ พร้อมรหัสผ่านเฉพาะบัญชี ระบบจะผูกกับห้องนี้ให้เลย':'ใช้ชื่อผู้ใช้ที่สร้างไว้แล้ว ไม่ต้องกรอกอีเมลหรือรหัสผ่าน'}</p>
+        <label className="block font-medium">ชื่อผู้ใช้ตัวแทน<input className={field} name="username" autoCapitalize="none" autoComplete="off" spellCheck={false} placeholder="เช่น m1_1" pattern="[A-Za-z0-9][A-Za-z0-9_\\-]{2,31}" maxLength={32} required disabled={busy}/></label>
+        {bindMode==='create' && <>
+          <label className="block font-medium">รหัสผ่านใหม่<input className={field} name="password" type="password" autoComplete="new-password" minLength={12} maxLength={72} required disabled={busy}/></label>
+          <label className="block font-medium">ยืนยันรหัสผ่าน<input className={field} name="confirmPassword" type="password" autoComplete="new-password" minLength={12} maxLength={72} required disabled={busy}/></label>
+        </>}
+        <div className="flex flex-wrap gap-2"><button className={primary} disabled={busy}>{busy?'กำลังบันทึก…':bindMode==='create'?'สร้างและผูกห้อง':'ยืนยันผูกห้อง'}</button><button type="button" className={button} disabled={busy} onClick={()=>setBindingRoom(null)}>ยกเลิก</button></div>
+      </form>}
       {data.id.startsWith('recovered-') && <p className="rounded-xl bg-amber-50 p-3 text-amber-950">ห้องนี้นำเข้าจาก CSV คะแนนที่มีถูกเก็บไว้ แต่ไฟล์ไม่ได้ระบุสถานะส่งงานรายชิ้นหรือกำหนดส่ง จึงไม่เติมแทนช่องที่ไม่มีข้อมูล</p>}
       {data.subjects.length>1 && <label className="block">วิชา <select className={field} value={currentSubject} onChange={e=>setSubject(e.target.value)}>{data.subjects.map(s=><option key={s}>{s}</option>)}</select></label>}
       <div className="flex flex-wrap gap-2" aria-label="เมนูห้องเรียน">
