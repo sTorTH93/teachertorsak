@@ -8,9 +8,19 @@ const next=require('next/server');
 function harness() {
  const env={CLASSCHECK_TEACHER_EMAIL:'teacher@example.invalid',CLASSCHECK_SUPABASE_URL:'https://abcdefghijklmnopqrst.supabase.co',CLASSCHECK_SUPABASE_KEY:'sb_publishable_synthetic'};
  let calls=[], valid=true, active=true, repActive=true, rev=3;
+ let createCalls=0;
  async function mock(url,req) {
    const parsed=new URL(url);calls.push(parsed.pathname);
    const jwt=req.headers.Authorization;
+   if(parsed.pathname==='/auth/v1/admin/users'){
+     createCalls++;
+     assert.equal(req.headers.apikey,'sb_secret_synthetic_admin');
+     assert.equal(jwt,undefined);
+     const input=JSON.parse(req.body);
+     assert.equal(input.email,'rep_1@rep.teachertorsak.vercel.app');
+     assert.equal(input.email_confirm,true);
+     return Response.json({created:true},{status:201});
+   }
    if(parsed.pathname==='/auth/v1/token') return Response.json({access_token:JSON.parse(req.body).email==='rep_1@rep.teachertorsak.vercel.app'?'rep-token':'synthetic',expires_in:3600,user:{email_confirmed_at:'2026-01-01'}});
    const f=parsed.pathname.split('/').at(-1);
    if(f.startsWith('rep_')){
@@ -22,6 +32,10 @@ function harness() {
    if(f==='has_teacher_access'&&jwt==='Bearer rep-token')return Response.json(false);
    if(jwt!=='Bearer synthetic'||!valid)return Response.json({}, {status:401});
    if(f==='has_teacher_access')return Response.json(active);
+   if(f==='teacher_bind_representative'){
+     const {p_username,p_room}=JSON.parse(req.body);
+     return p_room!=='room'?Response.json({}, {status:403}):Response.json(p_username==='rep_1'?'bound':p_username==='rep_used'?'assigned_elsewhere':'not_ready');
+   }
    if(f==='list_rooms')return Response.json([{id:'room',name:'test',subject:'test'}]);
    if(f==='save_room')return Response.json(JSON.parse(req.body).p_expected===rev?++rev:null);
    return Response.json([]);
@@ -29,11 +43,11 @@ function harness() {
  const modules={ 'next/server': next };
  function load(file) {
    const js=ts.transpileModule(fs.readFileSync(path.join(__dirname,'..',file),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
-   const exports={};vm.runInNewContext(js,{exports,require:id=>{if(!(id in modules))throw Error(id);return modules[id]},URL,AbortSignal,Response,TextDecoder,fetch:mock,process:{env}});return exports;
+   const exports={};vm.runInNewContext(js,{exports,require:id=>{if(!(id in modules))throw Error(id);return modules[id]},URL,AbortSignal,Response,TextDecoder,TextEncoder,fetch:mock,process:{env}});return exports;
  }
  modules['@/lib/secure-server']=load('src/lib/secure-server.ts');
  modules['@/lib/representative-server']=load('src/lib/representative-server.ts');
- return {env,calls,repSession:load('src/app/api/classcheck/representative/session/route.ts'),repRooms:load('src/app/api/classcheck/representative/rooms/route.ts'),revokeRep(){repActive=false},invalid(){valid=false},revoke(){active=false},session:load('src/app/api/classcheck/session/route.ts'),rooms:load('src/app/api/classcheck/rooms/route.ts')};
+ return {env,calls,get createCalls(){return createCalls},bind:load('src/app/api/classcheck/teacher/representative-room/route.ts'),repSession:load('src/app/api/classcheck/representative/session/route.ts'),repRooms:load('src/app/api/classcheck/representative/rooms/route.ts'),revokeRep(){repActive=false},invalid(){valid=false},revoke(){active=false},session:load('src/app/api/classcheck/session/route.ts'),rooms:load('src/app/api/classcheck/rooms/route.ts')};
 }
 const origin='https://classcheck.example.invalid';
 function request(path,{method='GET',body,cookie=false,from=origin}={}) {
@@ -93,4 +107,33 @@ test('representatives use a different session and can only update room status',a
  assert.equal((await save({revision:4})).status,403);
  const logout=await s.repSession.DELETE(request(base+'/session',{method:'DELETE',cookie}));
  assert.match(logout.headers.get('set-cookie'),/Max-Age=0/);
+});
+
+test('only the active same-origin teacher can submit a room representative grant',async()=>{
+ const s=harness(), url='/api/classcheck/teacher/representative-room';
+ const call=(opts={})=>s.bind.POST(request(url,{method:'POST',cookie:true,body:{username:' REP_1 ',roomId:'room'},...opts}));
+ assert.equal((await call({cookie:false})).status,401);
+ assert.equal((await call({from:'https://external.invalid'})).status,403);
+ assert.equal((await call({cookie:'__Host-classcheck_representative=rep-token'})).status,401);
+ assert.equal((await call({cookie:'__Host-classcheck_session=rep-token'})).status,403);
+ assert.equal((await call({body:{username:'rep_1@example.test',roomId:'room'}})).status,400);
+ assert.equal((await call({body:{username:'rep_1',roomId:'other'}})).status,403);
+ assert.equal((await call({body:{username:'rep_used',roomId:'room'}})).status,409);
+ assert.deepEqual(await (await call()).json(),{already:false,username:'rep_1'});
+ s.revoke();assert.equal((await call()).status,403);
+});
+
+test('creating a representative uses elevated auth only after teacher and owned-room checks',async()=>{
+ const s=harness(), url='/api/classcheck/teacher/representative-room';
+ const body={action:'create',username:'rep_1',roomId:'room',password:'local-fake-password'};
+ const create=(extra={})=>s.bind.POST(request(url,{method:'POST',cookie:true,body,...extra}));
+ assert.equal((await create()).status,503);
+ assert.equal(s.createCalls,0);
+ s.env.CLASSCHECK_REP_ADMIN_KEY='sb_secret_synthetic_admin';
+ assert.equal((await create({body:{...body,roomId:'other'}})).status,403);
+ assert.equal((await create({body:{...body,password:'123456'}})).status,400);
+ assert.equal((await create({cookie:'__Host-classcheck_session=rep-token'})).status,403);
+ assert.equal(s.createCalls,0);
+ assert.deepEqual(await (await create()).json(),{already:false,username:'rep_1'});
+ assert.equal(s.createCalls,1);
 });
