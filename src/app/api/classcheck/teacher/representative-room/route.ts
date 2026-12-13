@@ -1,6 +1,8 @@
 import type { NextRequest } from 'next/server';
 import {callSupabase,configured,createRepresentativeAuth,json,readInput,rpc,sameOrigin,session} from '@/lib/secure-server';
 
+const easyPasswords=new Set(['12345678','87654321','123456789','1234567890','01234567','password','password1','qwertyui','qwerty123','abcdefgh']);
+
 export async function POST(req:NextRequest){
  if(!sameOrigin(req))return json(403,{error:'คำขอไม่ได้มาจากเว็บ ClassCheck'});
  const token=session(req);
@@ -21,9 +23,9 @@ export async function POST(req:NextRequest){
  let created=false;
  if(action==='create'){
    const password=body.password;
-   if(typeof password!=='string'||password!==password.trim()||password.length<12
-      ||new TextEncoder().encode(password).length>72||/^(.)\1+$/.test(password))
-     return json(400,{error:'ตั้งรหัสผ่านอย่างน้อย 12 ตัวอักษร ไม่เว้นวรรคหัวท้าย และไม่ใช้ตัวเดียวซ้ำ'});
+   if(typeof password!=='string'||password!==password.trim()||password.length<8
+      ||new TextEncoder().encode(password).length>72||/^(.)\1+$/u.test(password)||easyPasswords.has(password.toLowerCase()))
+     return json(400,{error:'ตั้งรหัสผ่านอย่างน้อย 8 ตัวอักษร ไม่เว้นวรรคหัวท้าย และไม่ใช้รหัสที่เดาง่าย เช่น 12345678'});
    // Check ownership before using any elevated capability. Return no room data.
    const owned=await rpc('list_rooms',{},token);
    if(owned.status===401)return json(401,{error:'กรุณาเข้าสู่ระบบใหม่'});
@@ -47,4 +49,3 @@ export async function POST(req:NextRequest){
    default: return unavailable();
  }
 }
-

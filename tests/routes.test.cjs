@@ -125,13 +125,15 @@ test('only the active same-origin teacher can submit a room representative grant
 
 test('creating a representative uses elevated auth only after teacher and owned-room checks',async()=>{
  const s=harness(), url='/api/classcheck/teacher/representative-room';
- const body={action:'create',username:'rep_1',roomId:'room',password:'local-fake-password'};
+ const body={action:'create',username:'rep_1',roomId:'room',password:'Rep!8xP2'};
  const create=(extra={})=>s.bind.POST(request(url,{method:'POST',cookie:true,body,...extra}));
  assert.equal((await create()).status,503);
  assert.equal(s.createCalls,0);
  s.env.CLASSCHECK_REP_ADMIN_KEY='sb_secret_synthetic_admin';
  assert.equal((await create({body:{...body,roomId:'other'}})).status,403);
- assert.equal((await create({body:{...body,password:'123456'}})).status,400);
+ assert.equal((await create({body:{...body,password:'A7!xP2k'}})).status,400);
+ assert.equal((await create({body:{...body,password:'12345678'}})).status,400);
+ assert.equal((await create({body:{...body,password:'11111111'}})).status,400);
  assert.equal((await create({cookie:'__Host-classcheck_session=rep-token'})).status,403);
  assert.equal(s.createCalls,0);
  assert.deepEqual(await (await create()).json(),{already:false,username:'rep_1'});

@@ -162,8 +162,8 @@ export default function Home() {
         <p className="text-sm">{bindMode==='create'?'สร้างชื่อผู้ใช้สั้น ๆ พร้อมรหัสผ่านเฉพาะบัญชี ระบบจะผูกกับห้องนี้ให้เลย':'ใช้ชื่อผู้ใช้ที่สร้างไว้แล้ว ไม่ต้องกรอกอีเมลหรือรหัสผ่าน'}</p>
         <label className="block font-medium">ชื่อผู้ใช้ตัวแทน<input className={field} name="username" autoCapitalize="none" autoComplete="off" spellCheck={false} placeholder="เช่น m1_1" pattern="[A-Za-z0-9][A-Za-z0-9_\\-]{2,31}" maxLength={32} required disabled={busy}/></label>
         {bindMode==='create' && <>
-          <label className="block font-medium">รหัสผ่านใหม่<input className={field} name="password" type="password" autoComplete="new-password" minLength={12} maxLength={72} required disabled={busy}/></label>
-          <label className="block font-medium">ยืนยันรหัสผ่าน<input className={field} name="confirmPassword" type="password" autoComplete="new-password" minLength={12} maxLength={72} required disabled={busy}/></label>
+          <label className="block font-medium">รหัสผ่านใหม่ (อย่างน้อย 8 ตัว)<input className={field} name="password" type="password" autoComplete="new-password" minLength={8} maxLength={72} required disabled={busy}/></label>
+          <label className="block font-medium">ยืนยันรหัสผ่าน<input className={field} name="confirmPassword" type="password" autoComplete="new-password" minLength={8} maxLength={72} required disabled={busy}/></label>
         </>}
         <div className="flex flex-wrap gap-2"><button className={primary} disabled={busy}>{busy?'กำลังบันทึก…':bindMode==='create'?'สร้างและผูกห้อง':'ยืนยันผูกห้อง'}</button><button type="button" className={button} disabled={busy} onClick={()=>setBindingRoom(null)}>ยกเลิก</button></div>
       </form>}
